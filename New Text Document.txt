@@ -1,0 +1,49 @@
+from flask import Flask, request
+import google.generativeai as genai
+import requests
+import os
+
+# --- CONFIGURATION ---
+# Ye keys hum baad mein Vercel ki website par daalenge, yahan khali rehne do
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+
+# --- GEMINI SETUP ---
+genai.configure(api_key=GEMINI_API_KEY)
+
+# Yahan aap bot ka nature set kar sakte ho
+persona = "You are a friendly human named Rohit. You speak Hinglish comfortably. You use short sentences and chat like a real friend on WhatsApp."
+
+model = genai.GenerativeModel(
+    model_name="gemini-1.5-flash",
+    system_instruction=persona
+)
+
+chat = model.start_chat(history=[])
+app = Flask(__name__)
+
+def send_telegram_message(chat_id, text):
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text}
+    requests.post(url, json=payload)
+
+@app.route('/', methods=['POST'])
+def webhook():
+    data = request.json
+    if "message" in data and "text" in data["message"]:
+        chat_id = data["message"]["chat"]["id"]
+        user_text = data["message"]["text"]
+        
+        try:
+            response = chat.send_message(user_text)
+            reply_text = response.text
+        except:
+            reply_text = "Thoda network issue hai yaar, wapas bolna?"
+
+        send_telegram_message(chat_id, reply_text)
+
+    return "OK", 200
+
+@app.route('/', methods=['GET'])
+def index():
+    return "Bot chal raha hai!", 200
